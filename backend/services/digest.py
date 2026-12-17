@@ -14,7 +14,7 @@ from services.digest_rules import DIGEST_HOUR, is_due, rome_tz, rotate_topics, r
 
 TZ = rome_tz()
 MAX_TOPICS_PER_DIGEST = 6
-SENT_MEMORY_DAYS = 7  # titoli già mandati a un utente che non vanno ripetuti
+SENT_MEMORY_DAYS = 30  # titoli già mandati a un utente che non vanno ripetuti (con 7 tornavano dopo una settimana)
 
 mailer = MailerooClient(MAILEROO_API_KEY) if MAILEROO_API_KEY else None
 
@@ -95,7 +95,7 @@ async def _sent_headlines(user_id: str) -> list:
     docs = await db.digest_log.find(
         {"user_id": user_id, "ok": True, "sent_at": {"$gte": cutoff}},
         {"_id": 0, "headlines": 1},
-    ).to_list(50)
+    ).to_list(100)
     return [h for d in docs for h in (d.get("headlines") or [])]
 
 

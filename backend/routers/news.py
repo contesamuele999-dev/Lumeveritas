@@ -23,7 +23,8 @@ FRESH_HOURS = 6          # entro questo tempo la home riusa quanto già generato
 RECENT_WINDOW_HOURS = 48  # finestra entro cui una notizia è considerata "già uscita"
 MIN_CACHED_ITEMS = 2      # sotto questa soglia vale la pena rigenerare
 FAIL_COOLDOWN_SECONDS = 600
-OWN_HISTORY_DAYS = 7      # quanto indietro guardare i titoli già usciti nello stesso argomento
+OWN_HISTORY_DAYS = 30     # quanto indietro guardare i titoli già usciti nello stesso argomento:
+                          # il modello pesca dagli ultimi 12 mesi, con 7 giorni riproponeva gli stessi fatti
 
 # Quando il servizio IA è giù o a quota esaurita, ogni apertura della home ritentava la
 # generazione e restava in attesa per decine di secondi prima di fallire. Dopo un errore
@@ -57,7 +58,7 @@ async def _recent_headlines(language: str, limit: int = 80) -> List[dict]:
     return [d for d in docs if d.get("headline")]
 
 
-async def _own_headlines(topic: str, language: str, limit: int = 30) -> List[str]:
+async def _own_headlines(topic: str, language: str, limit: int = 50) -> List[str]:
     """Titoli dell'argomento nell'ultima settimana. Senza questi, con molti argomenti la
     lista delle 48 ore si riempiva di altri temi e il modello riproponeva ogni giorno gli
     stessi fatti dello stesso argomento."""
