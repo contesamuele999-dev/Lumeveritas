@@ -25,6 +25,7 @@ MIN_CACHED_ITEMS = 2      # sotto questa soglia vale la pena rigenerare
 FAIL_COOLDOWN_SECONDS = 600
 OWN_HISTORY_DAYS = 30     # quanto indietro guardare i titoli già usciti nello stesso argomento:
                           # il modello pesca dagli ultimi 12 mesi, con 7 giorni riproponeva gli stessi fatti
+OWN_AVOID_MAX = 100       # fatti distinti dell'argomento passati al prompt come "già usciti"
 
 # Quando il servizio IA è giù o a quota esaurita, ogni apertura della home ritentava la
 # generazione e restava in attesa per decine di secondi prima di fallire. Dopo un errore
@@ -58,16 +59,20 @@ async def _recent_headlines(language: str, limit: int = 80) -> List[dict]:
     return [d for d in docs if d.get("headline")]
 
 
-async def _own_headlines(topic: str, language: str, limit: int = 50) -> List[str]:
-    """Titoli dell'argomento nell'ultima settimana. Senza questi, con molti argomenti la
-    lista delle 48 ore si riempiva di altri temi e il modello riproponeva ogni giorno gli
-    stessi fatti dello stesso argomento."""
+async def _own_headlines(topic: str, language: str, limit: int = 600) -> List[str]:
+    """Fatti distinti già usciti nell'argomento negli ultimi OWN_HISTORY_DAYS giorni.
+    Senza questi, con molti argomenti la lista delle 48 ore si riempiva di altri temi e il
+    modello riproponeva ogni giorno gli stessi fatti dello stesso argomento.
+    Si leggono tutti i titoli del periodo (prima solo gli ultimi 50: con una generazione
+    ogni 6 ore coprivano 2-3 giorni, non 30) e si comprimono le riscritture dello stesso
+    fatto, così la lista per il prompt resta corta ma copre tutto il mese."""
     cutoff = (datetime.now(timezone.utc) - timedelta(days=OWN_HISTORY_DAYS)).isoformat()
     docs = await db.briefings.find(
         {"topic": topic, "language": language, "generated_at": {"$gte": cutoff}},
         {"_id": 0, "headline": 1},
     ).sort("generated_at", -1).to_list(limit)
-    return [d["headline"] for d in docs if d.get("headline")]
+    heads = [d["headline"] for d in docs if d.get("headline")]
+    return [heads[i] for i in drop_duplicates(heads)]
 
 
 def _scope_for(topic: str, kind: str, language: str) -> str:
@@ -117,7 +122,9 @@ async def generate_briefing(topic: str, language: str, kind: str = "topic", sour
     # grossa del giorno per ogni argomento vicino. Gli si passa quindi cosa è già uscito.
     recent = await _recent_headlines(language)
     own = await _own_headlines(topic, language)
-    avoid = list(dict.fromkeys(own + [d["headline"] for d in recent]))[:50]
+    # il taglio a 50 sull'unione faceva sparire le notizie degli altri argomenti (e la
+    # parte più vecchia della storia propria): ognuna ha la sua quota
+    avoid = list(dict.fromkeys(own[:OWN_AVOID_MAX] + [d["headline"] for d in recent if d.get("topic") != topic][:30]))
     others = [d["headline"] for d in recent if d.get("topic") != topic]
     listed = "\n".join(f"- {h}" for h in avoid)
 
